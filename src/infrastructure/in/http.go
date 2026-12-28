@@ -38,7 +38,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/ingreso", s.login)
 	mux.HandleFunc("POST /api/salir", s.auth(s.logout))
 	mux.HandleFunc("GET /api/sesion", s.auth(s.session))
-	mux.HandleFunc("POST /api/documentos", s.auth(s.createDocument))
+	mux.HandleFunc("POST /api/documentos", s.createDocument)
 	mux.HandleFunc("GET /api/documentos", s.auth(s.searchDocuments))
 	mux.HandleFunc("POST /api/suscripciones", s.auth(s.subscribe))
 	mux.HandleFunc("GET /api/notificaciones", s.auth(s.notifications))
@@ -171,17 +171,29 @@ func (s *Server) session(w http.ResponseWriter, _ *http.Request, u models.User) 
 	writeJSON(w, http.StatusOK, map[string]string{"usuario": u.Username})
 }
 
-func (s *Server) createDocument(w http.ResponseWriter, r *http.Request, u models.User) {
+func (s *Server) createDocument(w http.ResponseWriter, r *http.Request) {
 	var input struct {
-		Number    string `json:"numero"`
-		Type      string `json:"tipo"`
-		OwnerName string `json:"nombre_titular"`
-		Address   string `json:"direccion"`
+		Number       string `json:"numero"`
+		Type         string `json:"tipo"`
+		OwnerName    string `json:"nombre_titular"`
+		Address      string `json:"direccion"`
+		ContactPhone string `json:"telefono_contacto"`
 	}
 	if !decode(w, r, &input) {
 		return
 	}
-	doc, err := s.DocumentRegistration.Register(r.Context(), u.ID, input.Number, input.Type, input.OwnerName, input.Address)
+	var userID int64
+	if cookie, err := r.Cookie("sesion"); err == nil && len(cookie.Value) == 64 {
+		u, err := s.Auth.UserByToken(r.Context(), cookie.Value)
+		if err != nil && !errors.Is(err, ports.ErrNotFound) {
+			internal(w, err)
+			return
+		}
+		if err == nil {
+			userID = u.ID
+		}
+	}
+	doc, err := s.DocumentRegistration.Register(r.Context(), userID, input.Number, input.Type, input.OwnerName, input.Address, input.ContactPhone)
 	if errors.Is(err, models.ErrInvalidDocument) {
 		fail(w, http.StatusBadRequest, err.Error())
 		return

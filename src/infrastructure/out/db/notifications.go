@@ -84,7 +84,7 @@ func (r *SQLiteRepository) Subscribe(ctx context.Context, userID int64, number s
 }
 
 func (r *SQLiteRepository) FindNotificationsByUser(ctx context.Context, userID int64) ([]models.Notification, error) {
-	rows, err := r.DB.QueryContext(ctx, `SELECT n.id,n.created_at,d.id,d.number,d.type,d.owner_name,d.address,d.created_at
+	rows, err := r.DB.QueryContext(ctx, `SELECT n.id,n.created_at,d.id,d.number,d.type,d.owner_name,d.address,d.contact_phone,d.created_at
 		FROM notifications n JOIN documents d ON d.id=n.document_id WHERE n.user_id=? ORDER BY n.id DESC`, userID)
 	if err != nil {
 		return nil, err
@@ -93,7 +93,7 @@ func (r *SQLiteRepository) FindNotificationsByUser(ctx context.Context, userID i
 	notifications := []models.Notification{}
 	for rows.Next() {
 		var n dbo.NotificationDBO
-		if err := rows.Scan(&n.ID, &n.CreatedAt, &n.Document.ID, &n.Document.Number, &n.Document.Type, &n.Document.OwnerName, &n.Document.Address, &n.Document.CreatedAt); err != nil {
+		if err := rows.Scan(&n.ID, &n.CreatedAt, &n.Document.ID, &n.Document.Number, &n.Document.Type, &n.Document.OwnerName, &n.Document.Address, &n.Document.ContactPhone, &n.Document.CreatedAt); err != nil {
 			return nil, err
 		}
 		notifications = append(notifications, mapper.NotificationToDomain(n))
