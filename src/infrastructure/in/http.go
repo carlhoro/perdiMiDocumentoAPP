@@ -221,6 +221,10 @@ func (s *Server) subscribe(w http.ResponseWriter, r *http.Request, u models.User
 		return
 	}
 	if err := s.Subscriptions.Subscribe(r.Context(), u.ID, input.Number); err != nil {
+		if errors.Is(err, ports.ErrSubscriptionLimit) {
+			fail(w, http.StatusConflict, "Puede vigilar como máximo 3 números de documento")
+			return
+		}
 		internal(w, err)
 		return
 	}

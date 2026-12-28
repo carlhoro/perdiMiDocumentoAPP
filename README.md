@@ -22,7 +22,9 @@ Alternativamente, con Go 1.24 instalado: `go run ./src/cmd/server` y `go test ./
 
 ## Uso
 
-Un usuario autenticado puede registrar el número, tipo, nombre del titular y dirección donde se encuentra un documento. La búsqueda es exacta por número, conservando ceros iniciales. La suscripción es por número; cuando se registra un documento coincidente se crea una notificación persistente para cada usuario suscrito. Al suscribirse a un número ya registrado también se generan notificaciones; repetir la suscripción no las duplica. La interfaz las consulta cada 15 segundos o al pulsar Actualizar. No se envían correos ni mensajes externos.
+Un usuario autenticado puede registrar el número, tipo, nombre del titular y dirección donde se encuentra un documento. La búsqueda es exacta por número, conservando ceros iniciales. Cada usuario puede suscribirse a un máximo de 3 números distintos; cuando se registra un documento coincidente se crea una notificación persistente para cada usuario suscrito. Al suscribirse a un número ya registrado también se generan notificaciones; repetir la suscripción no ocupa otro lugar ni las duplica. La interfaz las consulta cada 15 segundos o al pulsar Actualizar. No se envían correos ni mensajes externos. No existe actualmente una opción para cancelar suscripciones.
+
+Las suscripciones anteriores se conservan, incluso si un usuario ya tiene más de 3; no podrá añadir otro número mientras esté en el límite o por encima de él.
 
 El número se compara literalmente después de quitar espacios en los extremos; no se valida contra registros oficiales. **Esta versión no verifica la titularidad**: cualquier usuario registrado puede consultar o suscribirse a cualquier número y ver el nombre y dirección. No debe utilizarse con datos personales reales ni exponerse públicamente sin implementar verificación de identidad, controles de acceso, protección contra abuso y una política de privacidad.
 
@@ -38,7 +40,7 @@ Las rutas protegidas requieren la cookie de sesión obtenida en el ingreso. Las 
 | GET `/api/sesion` | — | Usuario de la sesión |
 | POST `/api/documentos` | `{"numero":"00123","tipo":"cédula","nombre_titular":"Ana","direccion":"Oficina central"}` | Registra documento |
 | GET `/api/documentos?numero=00123` | — | Lista de coincidencias |
-| POST `/api/suscripciones` | `{"numero":"00123"}` | Suscribe al usuario |
+| POST `/api/suscripciones` | `{"numero":"00123"}` | Suscribe al usuario; devuelve `409` si supera el límite de 3 números |
 | GET `/api/notificaciones` | — | Notificaciones del usuario |
 
 ## Diseño y datos
