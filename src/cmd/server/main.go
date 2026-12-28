@@ -29,13 +29,13 @@ func main() {
 
 	repo := &out.SQLiteRepository{DB: db}
 	auth := services.AuthService{
-		Repository: repo,
-		Hasher:     services.BcryptPasswordHasher{},
-		Tokens:     services.SHA256TokenProvider{},
+		Users:    repo,
+		Sessions: repo,
+		Hasher:   services.BcryptPasswordHasher{},
+		Tokens:   services.SHA256TokenProvider{},
 	}
 	handler := (&in.Server{
-		UserRegistrar:    auth,
-		SessionManager:   auth,
+		Auth:             auth,
 		Registrar:        services.DocumentProxy{Repository: repo, Factory: models.DocumentFactory{}},
 		DocumentSearcher: services.DocumentSearchService{Repository: repo},
 		Subscriptions:    services.SubscriptionService{Repository: repo},

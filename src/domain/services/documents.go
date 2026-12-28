@@ -11,7 +11,7 @@ import (
 
 // DocumentProxy validates document creation and audits rejected attempts.
 type DocumentProxy struct {
-	Repository ports.Repository
+	Repository ports.DocumentRepository
 	Factory    models.DocumentFactory
 }
 

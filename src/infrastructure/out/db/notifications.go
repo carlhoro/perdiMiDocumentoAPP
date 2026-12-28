@@ -66,7 +66,7 @@ func (r *SQLiteRepository) Subscribe(ctx context.Context, userID int64, number s
 	return tx.Commit()
 }
 
-func (r *SQLiteRepository) Notifications(ctx context.Context, userID int64) ([]models.Notification, error) {
+func (r *SQLiteRepository) FindNotificationsByUser(ctx context.Context, userID int64) ([]models.Notification, error) {
 	rows, err := r.DB.QueryContext(ctx, `SELECT n.id,n.created_at,d.id,d.number,d.type,d.owner_name,d.address,d.created_at
 		FROM notifications n JOIN documents d ON d.id=n.document_id WHERE n.user_id=? ORDER BY n.id DESC`, userID)
 	if err != nil {

@@ -88,7 +88,7 @@ func (r repositoryStub) Subscribe(ctx context.Context, userID int64, number stri
 	return nil
 }
 
-func (r repositoryStub) Notifications(ctx context.Context, userID int64) ([]models.Notification, error) {
+func (r repositoryStub) FindNotificationsByUser(ctx context.Context, userID int64) ([]models.Notification, error) {
 	if r.notificationsFn != nil {
 		return r.notificationsFn(ctx, userID)
 	}
@@ -144,7 +144,7 @@ func TestAuthServiceRegisterUsesHasherAndRepository(t *testing.T) {
 			calledHash = password
 			return "hash-seguro", nil
 		}},
-		Repository: repositoryStub{createUserFn: func(_ context.Context, username, passwordHash string) error {
+		Users: repositoryStub{createUserFn: func(_ context.Context, username, passwordHash string) error {
 			calledUser = username
 			calledStoredHash = passwordHash
 			return nil
@@ -165,7 +165,7 @@ func TestAuthServiceRegisterUsesHasherAndRepository(t *testing.T) {
 func TestAuthServiceLoginInvalidCredentials(t *testing.T) {
 	t.Run("usuario no existe", func(t *testing.T) {
 		service := services.AuthService{
-			Repository: repositoryStub{userByNameFn: func(context.Context, string) (models.User, error) {
+			Users: repositoryStub{userByNameFn: func(context.Context, string) (models.User, error) {
 				return models.User{}, ports.ErrNotFound
 			}},
 			Hasher: passwordHasherStub{},
@@ -179,7 +179,7 @@ func TestAuthServiceLoginInvalidCredentials(t *testing.T) {
 
 	t.Run("clave incorrecta", func(t *testing.T) {
 		service := services.AuthService{
-			Repository: repositoryStub{userByNameFn: func(context.Context, string) (models.User, error) {
+			Users: repositoryStub{userByNameFn: func(context.Context, string) (models.User, error) {
 				return models.User{ID: 1, PasswordHash: "hash"}, nil
 			}},
 			Hasher: passwordHasherStub{compareFn: func(string, string) error {
@@ -201,10 +201,12 @@ func TestAuthServiceLoginSuccessStoresHashedTokenAndTTL(t *testing.T) {
 	var savedExpiry time.Time
 
 	service := services.AuthService{
-		Repository: repositoryStub{
+		Users: repositoryStub{
 			userByNameFn: func(context.Context, string) (models.User, error) {
 				return models.User{ID: 11, Username: "ana", PasswordHash: "hash"}, nil
 			},
+		},
+		Sessions: repositoryStub{
 			createSessionFn: func(_ context.Context, userID int64, hash string, expiry time.Time) error {
 				savedUserID = userID
 				savedHash = hash
@@ -241,10 +243,12 @@ func TestAuthServiceLoginSuccessStoresHashedTokenAndTTL(t *testing.T) {
 
 func TestAuthServiceLoginUsesDefaultTTL(t *testing.T) {
 	service := services.AuthService{
-		Repository: repositoryStub{
+		Users: repositoryStub{
 			userByNameFn: func(context.Context, string) (models.User, error) {
 				return models.User{ID: 2, PasswordHash: "hash"}, nil
 			},
+		},
+		Sessions: repositoryStub{
 			createSessionFn: func(_ context.Context, _ int64, _ string, expiry time.Time) error {
 				if expiry.IsZero() {
 					t.Fatalf("expiry no debe ser cero")
@@ -273,7 +277,7 @@ func TestAuthServiceHashesTokenForUserLookupAndLogout(t *testing.T) {
 	ctx := context.Background()
 	hashes := []string{}
 	service := services.AuthService{
-		Repository: repositoryStub{
+		Sessions: repositoryStub{
 			userBySessionFn: func(_ context.Context, hash string) (models.User, error) {
 				hashes = append(hashes, hash)
 				return models.User{ID: 7, Username: "ana"}, nil
@@ -391,7 +395,7 @@ func TestReaderServicesDelegateToRepository(t *testing.T) {
 	}
 
 	notificationService := services.NotificationService{Repository: repo}
-	gotNotes, err := notificationService.Notifications(ctx, 55)
+	gotNotes, err := notificationService.ListNotifications(ctx, 55)
 	if err != nil || len(gotNotes) != 1 || gotNotes[0].ID != 7 || calledNotificationsUser != 55 {
 		t.Fatalf("notificaciones inesperadas: %+v err=%v user=%d", gotNotes, err, calledNotificationsUser)
 	}

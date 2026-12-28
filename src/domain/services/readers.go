@@ -8,7 +8,7 @@ import (
 )
 
 type DocumentSearchService struct {
-	Repository ports.Repository
+	Repository ports.DocumentSearchRepository
 }
 
 func (s DocumentSearchService) Search(ctx context.Context, number string) ([]models.Document, error) {
@@ -16,7 +16,7 @@ func (s DocumentSearchService) Search(ctx context.Context, number string) ([]mod
 }
 
 type SubscriptionService struct {
-	Repository ports.Repository
+	Repository ports.SubscriptionRepository
 }
 
 func (s SubscriptionService) Subscribe(ctx context.Context, userID int64, number string) error {
@@ -24,9 +24,9 @@ func (s SubscriptionService) Subscribe(ctx context.Context, userID int64, number
 }
 
 type NotificationService struct {
-	Repository ports.Repository
+	Repository ports.NotificationRepository
 }
 
-func (s NotificationService) Notifications(ctx context.Context, userID int64) ([]models.Notification, error) {
-	return s.Repository.Notifications(ctx, userID)
+func (s NotificationService) ListNotifications(ctx context.Context, userID int64) ([]models.Notification, error) {
+	return s.Repository.FindNotificationsByUser(ctx, userID)
 }

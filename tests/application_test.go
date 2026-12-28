@@ -31,10 +31,9 @@ func setup(t *testing.T) (*out.SQLiteRepository, *httptest.Server) {
 	}
 	t.Cleanup(func() { db.Close() })
 	repo := &out.SQLiteRepository{DB: db}
-	auth := services.AuthService{Repository: repo, Hasher: services.BcryptPasswordHasher{}, Tokens: services.SHA256TokenProvider{}}
+	auth := services.AuthService{Users: repo, Sessions: repo, Hasher: services.BcryptPasswordHasher{}, Tokens: services.SHA256TokenProvider{}}
 	server := httptest.NewServer((&in.Server{
-		UserRegistrar:    auth,
-		SessionManager:   auth,
+		Auth:             auth,
 		Registrar:        services.DocumentProxy{Repository: repo, Factory: models.DocumentFactory{}},
 		DocumentSearcher: services.DocumentSearchService{Repository: repo},
 		Subscriptions:    services.SubscriptionService{Repository: repo},
@@ -221,7 +220,7 @@ func TestConcurrentSubscribeAndRegister(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	notes, err := repo.Notifications(ctx, u.ID)
+	notes, err := repo.FindNotificationsByUser(ctx, u.ID)
 	if err != nil || len(notes) != 1 {
 		t.Fatalf("notificaciones: %+v, error: %v", notes, err)
 	}
@@ -261,7 +260,7 @@ func TestPersistence(t *testing.T) {
 	if _, err := repo.RegisterDocument(ctx, doc); err != nil {
 		t.Fatal(err)
 	}
-	notes, err := repo.Notifications(ctx, u.ID)
+	notes, err := repo.FindNotificationsByUser(ctx, u.ID)
 	if err != nil || len(notes) != 1 {
 		t.Fatalf("notificaciones: %+v, error: %v", notes, err)
 	}
@@ -409,7 +408,7 @@ func TestSQLiteDomainMappings(t *testing.T) {
 	if !reflect.DeepEqual(documents[0], expected) || documents[0].CreatedAt.Location() != time.UTC {
 		t.Fatalf("documento mapeado: %+v; esperado: %+v", documents[0], expected)
 	}
-	notifications, err := repo.Notifications(ctx, user.ID)
+	notifications, err := repo.FindNotificationsByUser(ctx, user.ID)
 	if err != nil || len(notifications) != 1 {
 		t.Fatalf("notificaciones: %+v, error: %v", notifications, err)
 	}

@@ -18,8 +18,7 @@ import (
 var static embed.FS
 
 type Server struct {
-	UserRegistrar    ports.UserRegistrar
-	SessionManager   ports.SessionManager
+	Auth             ports.AuthManager
 	Registrar        ports.DocumentRegistrar
 	DocumentSearcher ports.DocumentSearcher
 	Subscriptions    ports.SubscriptionManager
@@ -98,7 +97,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "Usuario obligatorio (máximo 100 caracteres) y clave de 8 a 72 bytes")
 		return
 	}
-	err := s.UserRegistrar.Register(r.Context(), c.Username, c.Password)
+	err := s.Auth.Register(r.Context(), c.Username, c.Password)
 	if errors.Is(err, ports.ErrConflict) {
 		fail(w, http.StatusConflict, "El usuario ya existe")
 		return
@@ -119,7 +118,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusUnauthorized, "Credenciales incorrectas")
 		return
 	}
-	session, err := s.SessionManager.Login(r.Context(), strings.TrimSpace(c.Username), c.Password)
+	session, err := s.Auth.Login(r.Context(), strings.TrimSpace(c.Username), c.Password)
 	if errors.Is(err, ports.ErrInvalidCredentials) {
 		fail(w, http.StatusUnauthorized, "Credenciales incorrectas")
 		return
@@ -141,7 +140,7 @@ func (s *Server) auth(next authenticatedHandler) http.HandlerFunc {
 			fail(w, http.StatusUnauthorized, "Inicie sesión")
 			return
 		}
-		u, err := s.SessionManager.UserByToken(r.Context(), cookie.Value)
+		u, err := s.Auth.UserByToken(r.Context(), cookie.Value)
 		if errors.Is(err, ports.ErrNotFound) {
 			fail(w, http.StatusUnauthorized, "Inicie sesión")
 			return
@@ -160,7 +159,7 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request, _ models.User) {
 	if cookie != nil {
 		token = cookie.Value
 	}
-	if err := s.SessionManager.Logout(r.Context(), token); err != nil {
+	if err := s.Auth.Logout(r.Context(), token); err != nil {
 		internal(w, err)
 		return
 	}
@@ -230,7 +229,7 @@ func (s *Server) subscribe(w http.ResponseWriter, r *http.Request, u models.User
 }
 
 func (s *Server) notifications(w http.ResponseWriter, r *http.Request, u models.User) {
-	notifications, err := s.Notifications.Notifications(r.Context(), u.ID)
+	notifications, err := s.Notifications.ListNotifications(r.Context(), u.ID)
 	if err != nil {
 		internal(w, err)
 		return
