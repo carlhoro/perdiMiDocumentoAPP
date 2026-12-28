@@ -10,6 +10,7 @@ import (
 	"perdimidocumento/src/domain/models"
 	"perdimidocumento/src/domain/ports"
 	"perdimidocumento/src/domain/services"
+	"perdimidocumento/src/domain/services/proxies"
 )
 
 type repositoryStub struct {
@@ -117,6 +118,18 @@ func (h passwordHasherStub) Compare(hash, password string) error {
 type tokenProviderStub struct {
 	newFn  func() (string, error)
 	hashFn func(string) string
+}
+
+type documentRegistrationStub func(context.Context, int64, string, string, string, string) (models.Document, error)
+
+func (s documentRegistrationStub) Register(ctx context.Context, userID int64, number, documentType, ownerName, address string) (models.Document, error) {
+	return s(ctx, userID, number, documentType, ownerName, address)
+}
+
+type documentSearcherStub func(context.Context, string) ([]models.Document, error)
+
+func (s documentSearcherStub) Search(ctx context.Context, number string) ([]models.Document, error) {
+	return s(ctx, number)
 }
 
 func (p tokenProviderStub) New() (string, error) {
@@ -305,16 +318,15 @@ func TestAuthServiceHashesTokenForUserLookupAndLogout(t *testing.T) {
 	}
 }
 
-func TestDocumentProxyRegisterSuccessAndAuditOnReject(t *testing.T) {
+func TestDocumentRegistrationProxyRegisterSuccessAndAuditOnReject(t *testing.T) {
 	t.Run("registro exitoso", func(t *testing.T) {
 		captured := models.Document{}
-		proxy := services.DocumentProxy{
+		proxy := proxies.DocumentRegistrationProxy{
 			Factory: models.DocumentFactory{},
-			Repository: repositoryStub{registerDocumentFn: func(_ context.Context, doc models.Document) (models.Document, error) {
-				captured = doc
-				doc.ID = 88
-				return doc, nil
-			}},
+			Subject: documentRegistrationStub(func(_ context.Context, userID int64, number, documentType, ownerName, address string) (models.Document, error) {
+				captured = models.Document{Number: number, Type: documentType, OwnerName: ownerName, Address: address, ReportedBy: userID}
+				return models.Document{ID: 88}, nil
+			}),
 		}
 
 		doc, err := proxy.Register(context.Background(), 9, " 001 ", " Cédula ", " Ana ", " Oficina ")
@@ -332,9 +344,13 @@ func TestDocumentProxyRegisterSuccessAndAuditOnReject(t *testing.T) {
 	t.Run("rechazo audita número truncado", func(t *testing.T) {
 		loggedUser := int64(0)
 		loggedNumber := ""
-		proxy := services.DocumentProxy{
+		proxy := proxies.DocumentRegistrationProxy{
 			Factory: models.DocumentFactory{},
-			Repository: repositoryStub{logRejectedDocumentFn: func(_ context.Context, userID int64, number string) error {
+			Subject: documentRegistrationStub(func(context.Context, int64, string, string, string, string) (models.Document, error) {
+				t.Fatal("no se debe delegar un documento inválido")
+				return models.Document{}, nil
+			}),
+			Auditor: repositoryStub{logRejectedDocumentFn: func(_ context.Context, userID int64, number string) error {
 				loggedUser = userID
 				loggedNumber = number
 				return nil
@@ -353,6 +369,77 @@ func TestDocumentProxyRegisterSuccessAndAuditOnReject(t *testing.T) {
 			t.Fatalf("número auditado inesperado (len=%d): %q", len(loggedNumber), loggedNumber)
 		}
 	})
+
+	t.Run("propaga error del servicio real", func(t *testing.T) {
+		expected := errors.New("error de registro")
+		proxy := proxies.DocumentRegistrationProxy{
+			Factory: models.DocumentFactory{},
+			Subject: documentRegistrationStub(func(context.Context, int64, string, string, string, string) (models.Document, error) {
+				return models.Document{}, expected
+			}),
+		}
+		_, err := proxy.Register(context.Background(), 1, "123", "id", "Ana", "Oficina")
+		if !errors.Is(err, expected) {
+			t.Fatalf("error esperado del servicio real: %v", err)
+		}
+	})
+}
+
+func TestDocumentRegistrationService(t *testing.T) {
+	service := services.DocumentRegistrationService{
+		Factory: models.DocumentFactory{},
+		Repository: repositoryStub{registerDocumentFn: func(_ context.Context, doc models.Document) (models.Document, error) {
+			if doc.Number != "001" || doc.ReportedBy != 9 {
+				t.Fatalf("documento inesperado: %+v", doc)
+			}
+			doc.ID = 88
+			return doc, nil
+		}},
+	}
+	doc, err := service.Register(context.Background(), 9, " 001 ", "id", "Ana", "Oficina")
+	if err != nil || doc.ID != 88 {
+		t.Fatalf("registro inesperado: %+v, error: %v", doc, err)
+	}
+}
+
+func TestDocumentSearchProxy(t *testing.T) {
+	expectedErr := errors.New("error de búsqueda")
+	for _, tc := range []struct {
+		name       string
+		input      string
+		wantNumber string
+		wantErr    error
+	}{
+		{name: "normaliza", input: "  001  ", wantNumber: "001"},
+		{name: "acepta 200 caracteres Unicode", input: strings.Repeat("á", 200), wantNumber: strings.Repeat("á", 200)},
+		{name: "vacío", input: "  ", wantErr: models.ErrInvalidDocumentNumber},
+		{name: "demasiado largo", input: strings.Repeat("á", 201), wantErr: models.ErrInvalidDocumentNumber},
+		{name: "error del sujeto", input: "error", wantNumber: "error", wantErr: expectedErr},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			called := false
+			proxy := proxies.DocumentSearchProxy{Subject: documentSearcherStub(func(_ context.Context, number string) ([]models.Document, error) {
+				called = true
+				if number != tc.wantNumber {
+					t.Fatalf("número enviado: %q, esperado: %q", number, tc.wantNumber)
+				}
+				if number == "error" {
+					return nil, expectedErr
+				}
+				return []models.Document{{Number: number}}, nil
+			})}
+			docs, err := proxy.Search(context.Background(), tc.input)
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("error: %v, esperado: %v", err, tc.wantErr)
+			}
+			if called != (tc.wantNumber != "") {
+				t.Fatalf("delegación inesperada: %v", called)
+			}
+			if tc.wantErr == nil && (len(docs) != 1 || docs[0].Number != tc.wantNumber) {
+				t.Fatalf("documentos inesperados: %+v", docs)
+			}
+		})
+	}
 }
 
 func TestReaderServicesDelegateToRepository(t *testing.T) {

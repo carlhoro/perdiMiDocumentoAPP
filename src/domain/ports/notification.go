@@ -6,10 +6,10 @@ import (
 	"perdimidocumento/src/domain/models"
 )
 
-type NotificationRepository interface {
+type INotificationRepository interface {
 	FindNotificationsByUser(context.Context, int64) ([]models.Notification, error)
 }
 
-type NotificationReader interface {
+type INotificationReader interface {
 	ListNotifications(context.Context, int64) ([]models.Notification, error)
 }

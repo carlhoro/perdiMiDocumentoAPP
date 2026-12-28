@@ -2,10 +2,10 @@ package ports
 
 import "context"
 
-type SubscriptionRepository interface {
+type ISubscriptionRepository interface {
 	Subscribe(context.Context, int64, string) error
 }
 
-type SubscriptionManager interface {
+type ISubscriptionManager interface {
 	Subscribe(context.Context, int64, string) error
 }

@@ -13,12 +13,12 @@ import (
 	"perdimidocumento/src/domain/ports"
 )
 
-type PasswordHasher interface {
+type IPasswordHasher interface {
 	Hash(string) (string, error)
 	Compare(string, string) error
 }
 
-type TokenProvider interface {
+type ITokenProvider interface {
 	New() (string, error)
 	Hash(string) string
 }
@@ -50,10 +50,10 @@ func (SHA256TokenProvider) Hash(token string) string {
 }
 
 type AuthService struct {
-	Users      ports.UserRepository
-	Sessions   ports.SessionRepository
-	Hasher     PasswordHasher
-	Tokens     TokenProvider
+	Users      ports.IUserRepository
+	Sessions   ports.ISessionRepository
+	Hasher     IPasswordHasher
+	Tokens     ITokenProvider
 	SessionTTL time.Duration
 }
 

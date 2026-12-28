@@ -9,10 +9,11 @@ import (
 type SQLiteRepository struct{ DB *sql.DB }
 
 var (
-	_ ports.UserRepository           = (*SQLiteRepository)(nil)
-	_ ports.SessionRepository        = (*SQLiteRepository)(nil)
-	_ ports.DocumentRepository       = (*SQLiteRepository)(nil)
-	_ ports.DocumentSearchRepository = (*SQLiteRepository)(nil)
-	_ ports.SubscriptionRepository   = (*SQLiteRepository)(nil)
-	_ ports.NotificationRepository   = (*SQLiteRepository)(nil)
+	_ ports.IUserRepository           = (*SQLiteRepository)(nil)
+	_ ports.ISessionRepository        = (*SQLiteRepository)(nil)
+	_ ports.IDocumentRepository       = (*SQLiteRepository)(nil)
+	_ ports.IDocumentRejectionAuditor = (*SQLiteRepository)(nil)
+	_ ports.IDocumentSearchRepository = (*SQLiteRepository)(nil)
+	_ ports.ISubscriptionRepository   = (*SQLiteRepository)(nil)
+	_ ports.INotificationRepository   = (*SQLiteRepository)(nil)
 )

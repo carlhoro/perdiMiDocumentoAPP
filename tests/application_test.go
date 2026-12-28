@@ -19,6 +19,7 @@ import (
 	"perdimidocumento/src/domain/models"
 	"perdimidocumento/src/domain/ports"
 	"perdimidocumento/src/domain/services"
+	"perdimidocumento/src/domain/services/proxies"
 	in "perdimidocumento/src/infrastructure/in"
 	out "perdimidocumento/src/infrastructure/out/db"
 )
@@ -33,11 +34,11 @@ func setup(t *testing.T) (*out.SQLiteRepository, *httptest.Server) {
 	repo := &out.SQLiteRepository{DB: db}
 	auth := services.AuthService{Users: repo, Sessions: repo, Hasher: services.BcryptPasswordHasher{}, Tokens: services.SHA256TokenProvider{}}
 	server := httptest.NewServer((&in.Server{
-		Auth:             auth,
-		Registrar:        services.DocumentProxy{Repository: repo, Factory: models.DocumentFactory{}},
-		DocumentSearcher: services.DocumentSearchService{Repository: repo},
-		Subscriptions:    services.SubscriptionService{Repository: repo},
-		Notifications:    services.NotificationService{Repository: repo},
+		Auth:                 auth,
+		DocumentRegistration: proxies.DocumentRegistrationProxy{Subject: services.DocumentRegistrationService{Repository: repo, Factory: models.DocumentFactory{}}, Auditor: repo, Factory: models.DocumentFactory{}},
+		DocumentSearcher:     proxies.DocumentSearchProxy{Subject: services.DocumentSearchService{Repository: repo}},
+		Subscriptions:        services.SubscriptionService{Repository: repo},
+		Notifications:        services.NotificationService{Repository: repo},
 	}).Handler())
 	t.Cleanup(server.Close)
 	return repo, server
@@ -124,6 +125,10 @@ func TestApplicationFlow(t *testing.T) {
 	request(t, ana, "GET", server.URL+"/api/documentos?numero=00123", "", http.StatusOK, &docs)
 	if len(docs) != 1 || docs[0].Address != "Oficina" || docs[0].Number != "00123" {
 		t.Fatalf("documentos: %+v", docs)
+	}
+	request(t, ana, "GET", server.URL+"/api/documentos?numero=%2000123%20", "", http.StatusOK, &docs)
+	if len(docs) != 1 || docs[0].Number != "00123" {
+		t.Fatalf("búsqueda normalizada: %+v", docs)
 	}
 	var notes []notificationResponse
 	request(t, ana, "GET", server.URL+"/api/notificaciones", "", http.StatusOK, &notes)
@@ -268,7 +273,7 @@ func TestPersistence(t *testing.T) {
 
 func TestRejectedAuditFailureIsNotHidden(t *testing.T) {
 	repo, _ := setup(t)
-	proxy := services.DocumentProxy{Repository: repo, Factory: models.DocumentFactory{}}
+	proxy := proxies.DocumentRegistrationProxy{Subject: services.DocumentRegistrationService{Repository: repo, Factory: models.DocumentFactory{}}, Auditor: repo, Factory: models.DocumentFactory{}}
 	_, err := proxy.Register(context.Background(), 999, "123", "", "Ana", "Oficina")
 	if err == nil || !strings.Contains(err.Error(), "auditar") {
 		t.Fatalf("error esperado de auditoría: %v", err)
@@ -286,6 +291,7 @@ func TestLoginAndValidation(t *testing.T) {
 	request(t, c, "POST", server.URL+"/api/registro", `{"usuario":"ana","clave":"contraseña123"}`, http.StatusConflict, nil)
 	request(t, c, "POST", server.URL+"/api/ingreso", `{"usuario":"ana","clave":"incorrecta"}`, http.StatusUnauthorized, nil)
 	request(t, c, "GET", server.URL+"/api/documentos?numero=%20", "", http.StatusBadRequest, nil)
+	request(t, c, "GET", server.URL+"/api/documentos?numero="+strings.Repeat("1", 201), "", http.StatusBadRequest, nil)
 	request(t, c, "POST", server.URL+"/api/suscripciones", `{"numero":"123","extra":"x"}`, http.StatusBadRequest, nil)
 	req, err := http.NewRequest("POST", server.URL+"/api/registro", bytes.NewBufferString(`{"usuario":"x","clave":"abcdefgh"}`))
 	if err != nil {

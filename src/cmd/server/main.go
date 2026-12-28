@@ -9,6 +9,7 @@ import (
 
 	"perdimidocumento/src/domain/models"
 	"perdimidocumento/src/domain/services"
+	"perdimidocumento/src/domain/services/proxies"
 	in "perdimidocumento/src/infrastructure/in"
 	out "perdimidocumento/src/infrastructure/out/db"
 )
@@ -35,12 +36,12 @@ func main() {
 		Tokens:   services.SHA256TokenProvider{},
 	}
 	handler := (&in.Server{
-		Auth:             auth,
-		Registrar:        services.DocumentProxy{Repository: repo, Factory: models.DocumentFactory{}},
-		DocumentSearcher: services.DocumentSearchService{Repository: repo},
-		Subscriptions:    services.SubscriptionService{Repository: repo},
-		Notifications:    services.NotificationService{Repository: repo},
-		SecureCookies:    os.Getenv("COOKIE_SECURE") == "true",
+		Auth:                 auth,
+		DocumentRegistration: proxies.DocumentRegistrationProxy{Subject: services.DocumentRegistrationService{Repository: repo, Factory: models.DocumentFactory{}}, Auditor: repo, Factory: models.DocumentFactory{}},
+		DocumentSearcher:     proxies.DocumentSearchProxy{Subject: services.DocumentSearchService{Repository: repo}},
+		Subscriptions:        services.SubscriptionService{Repository: repo},
+		Notifications:        services.NotificationService{Repository: repo},
+		SecureCookies:        os.Getenv("COOKIE_SECURE") == "true",
 	}).Handler()
 
 	address := os.Getenv("HTTP_ADDR")

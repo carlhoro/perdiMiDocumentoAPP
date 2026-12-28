@@ -18,12 +18,12 @@ import (
 var static embed.FS
 
 type Server struct {
-	Auth             ports.AuthManager
-	Registrar        ports.DocumentRegistrar
-	DocumentSearcher ports.DocumentSearcher
-	Subscriptions    ports.SubscriptionManager
-	Notifications    ports.NotificationReader
-	SecureCookies    bool
+	Auth                 ports.IAuthManager
+	DocumentRegistration ports.IDocumentRegistration
+	DocumentSearcher     ports.IDocumentSearcher
+	Subscriptions        ports.ISubscriptionManager
+	Notifications        ports.INotificationReader
+	SecureCookies        bool
 }
 
 func (s *Server) Handler() http.Handler {
@@ -181,7 +181,7 @@ func (s *Server) createDocument(w http.ResponseWriter, r *http.Request, u models
 	if !decode(w, r, &input) {
 		return
 	}
-	doc, err := s.Registrar.Register(r.Context(), u.ID, input.Number, input.Type, input.OwnerName, input.Address)
+	doc, err := s.DocumentRegistration.Register(r.Context(), u.ID, input.Number, input.Type, input.OwnerName, input.Address)
 	if errors.Is(err, models.ErrInvalidDocument) {
 		fail(w, http.StatusBadRequest, err.Error())
 		return
@@ -196,12 +196,11 @@ func (s *Server) createDocument(w http.ResponseWriter, r *http.Request, u models
 func validNumber(number string) bool { return number != "" && utf8.RuneCountInString(number) <= 200 }
 
 func (s *Server) searchDocuments(w http.ResponseWriter, r *http.Request, _ models.User) {
-	number := strings.TrimSpace(r.URL.Query().Get("numero"))
-	if !validNumber(number) {
-		fail(w, http.StatusBadRequest, "Número obligatorio (máximo 200 caracteres)")
+	docs, err := s.DocumentSearcher.Search(r.Context(), r.URL.Query().Get("numero"))
+	if errors.Is(err, models.ErrInvalidDocumentNumber) {
+		fail(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	docs, err := s.DocumentSearcher.Search(r.Context(), number)
 	if err != nil {
 		internal(w, err)
 		return
