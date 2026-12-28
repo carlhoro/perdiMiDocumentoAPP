@@ -9,6 +9,7 @@ import (
 
 	"perdimidocumento/src/domain/models"
 	"perdimidocumento/src/domain/services"
+	"perdimidocumento/src/domain/services/proxies"
 	in "perdimidocumento/src/infrastructure/in"
 	out "perdimidocumento/src/infrastructure/out/db"
 )
@@ -29,18 +30,18 @@ func main() {
 
 	repo := &out.SQLiteRepository{DB: db}
 	auth := services.AuthService{
-		Repository: repo,
-		Hasher:     services.BcryptPasswordHasher{},
-		Tokens:     services.SHA256TokenProvider{},
+		Users:    repo,
+		Sessions: repo,
+		Hasher:   services.BcryptPasswordHasher{},
+		Tokens:   services.SHA256TokenProvider{},
 	}
 	handler := (&in.Server{
-		UserRegistrar:    auth,
-		SessionManager:   auth,
-		Registrar:        services.DocumentProxy{Repository: repo, Factory: models.DocumentFactory{}},
-		DocumentSearcher: services.DocumentSearchService{Repository: repo},
-		Subscriptions:    services.SubscriptionService{Repository: repo},
-		Notifications:    services.NotificationService{Repository: repo},
-		SecureCookies:    os.Getenv("COOKIE_SECURE") == "true",
+		Auth:                 auth,
+		DocumentRegistration: proxies.DocumentRegistrationProxy{Subject: services.DocumentRegistrationService{Repository: repo, Factory: models.DocumentFactory{}}, Auditor: repo, Factory: models.DocumentFactory{}},
+		DocumentSearcher:     proxies.DocumentSearchProxy{Subject: services.DocumentSearchService{Repository: repo}},
+		Subscriptions:        services.SubscriptionService{Repository: repo},
+		Notifications:        services.NotificationService{Repository: repo},
+		SecureCookies:        os.Getenv("COOKIE_SECURE") == "true",
 	}).Handler()
 
 	address := os.Getenv("HTTP_ADDR")

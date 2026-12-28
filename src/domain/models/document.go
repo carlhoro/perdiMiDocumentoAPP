@@ -1,6 +1,11 @@
 package models
 
-import "time"
+import (
+	"errors"
+	"time"
+)
+
+var ErrInvalidDocumentNumber = errors.New("Número obligatorio (máximo 200 caracteres)")
 
 type Document struct {
 	ID         int64

@@ -13,12 +13,12 @@ import (
 	"perdimidocumento/src/domain/ports"
 )
 
-type PasswordHasher interface {
+type IPasswordHasher interface {
 	Hash(string) (string, error)
 	Compare(string, string) error
 }
 
-type TokenProvider interface {
+type ITokenProvider interface {
 	New() (string, error)
 	Hash(string) string
 }
@@ -50,9 +50,10 @@ func (SHA256TokenProvider) Hash(token string) string {
 }
 
 type AuthService struct {
-	Repository ports.Repository
-	Hasher     PasswordHasher
-	Tokens     TokenProvider
+	Users      ports.IUserRepository
+	Sessions   ports.ISessionRepository
+	Hasher     IPasswordHasher
+	Tokens     ITokenProvider
 	SessionTTL time.Duration
 }
 
@@ -61,39 +62,39 @@ func (s AuthService) Register(ctx context.Context, username, password string) er
 	if err != nil {
 		return err
 	}
-	return s.Repository.CreateUser(ctx, username, hash)
+	return s.Users.CreateUser(ctx, username, hash)
 }
 
-func (s AuthService) Login(ctx context.Context, username, password string) (ports.Session, error) {
-	user, err := s.Repository.UserByName(ctx, username)
+func (s AuthService) Login(ctx context.Context, username, password string) (models.Session, error) {
+	user, err := s.Users.UserByName(ctx, username)
 	if errors.Is(err, ports.ErrNotFound) {
-		return ports.Session{}, ports.ErrInvalidCredentials
+		return models.Session{}, ports.ErrInvalidCredentials
 	}
 	if err != nil {
-		return ports.Session{}, err
+		return models.Session{}, err
 	}
 	if err := s.Hasher.Compare(user.PasswordHash, password); err != nil {
-		return ports.Session{}, ports.ErrInvalidCredentials
+		return models.Session{}, ports.ErrInvalidCredentials
 	}
 	token, err := s.Tokens.New()
 	if err != nil {
-		return ports.Session{}, err
+		return models.Session{}, err
 	}
 	ttl := s.SessionTTL
 	if ttl <= 0 {
 		ttl = 24 * time.Hour
 	}
 	expiresAt := time.Now().Add(ttl)
-	if err := s.Repository.CreateSession(ctx, user.ID, s.Tokens.Hash(token), expiresAt); err != nil {
-		return ports.Session{}, err
+	if err := s.Sessions.CreateSession(ctx, user.ID, s.Tokens.Hash(token), expiresAt); err != nil {
+		return models.Session{}, err
 	}
-	return ports.Session{Token: token, ExpiresAt: expiresAt, User: user}, nil
+	return models.Session{Token: token, ExpiresAt: expiresAt, User: user}, nil
 }
 
 func (s AuthService) UserByToken(ctx context.Context, token string) (models.User, error) {
-	return s.Repository.UserBySession(ctx, s.Tokens.Hash(token))
+	return s.Sessions.UserBySession(ctx, s.Tokens.Hash(token))
 }
 
 func (s AuthService) Logout(ctx context.Context, token string) error {
-	return s.Repository.DeleteSession(ctx, s.Tokens.Hash(token))
+	return s.Sessions.DeleteSession(ctx, s.Tokens.Hash(token))
 }
