@@ -10,7 +10,7 @@ Requiere Docker y Docker Compose. Desde esta carpeta:
 docker compose -f docker-compose.dev.yml up --build
 ```
 
-Abrir http://localhost:8080. Crear una cuenta e iniciar sesión. La información persiste en el volumen `dev_data` de SQLite, incluso al detener los contenedores. El código se monta en el contenedor; reiniciar el servicio para aplicar cambios.
+Abrir http://localhost:8080. Se puede registrar un documento sin cuenta; para buscar o recibir notificaciones hay que crear una cuenta e iniciar sesión. La información persiste en el volumen `dev_data` de SQLite, incluso al detener los contenedores. El código se monta en el contenedor; reiniciar el servicio para aplicar cambios.
 
 Para ejecutar las pruebas:
 
@@ -22,13 +22,15 @@ Alternativamente, con Go 1.24 instalado: `go run ./src/cmd/server` y `go test ./
 
 ## Uso
 
-Un usuario autenticado puede registrar el número, tipo, nombre del titular y dirección donde se encuentra un documento. La búsqueda es exacta por número, conservando ceros iniciales. La suscripción es por número; cuando se registra un documento coincidente se crea una notificación persistente para cada usuario suscrito. Al suscribirse a un número ya registrado también se generan notificaciones; repetir la suscripción no las duplica. La interfaz las consulta cada 15 segundos o al pulsar Actualizar. No se envían correos ni mensajes externos.
+Cualquier visitante puede registrar el número, tipo, nombre del titular y dirección donde se encuentra un documento, y opcionalmente un teléfono de contacto de una persona del lugar. El teléfono se muestra en las búsquedas y notificaciones; solo debe proporcionarse con autorización de su titular. La búsqueda es exacta por número, conservando ceros iniciales, y requiere iniciar sesión. Cada usuario puede suscribirse a un máximo de 3 números distintos; cuando se registra un documento coincidente se crea una notificación persistente para cada usuario suscrito. Al suscribirse a un número ya registrado también se generan notificaciones; repetir la suscripción no ocupa otro lugar ni las duplica. La interfaz las consulta cada 15 segundos o al pulsar Actualizar. No se envían correos ni mensajes externos. No existe actualmente una opción para cancelar suscripciones.
+
+Las suscripciones anteriores se conservan, incluso si un usuario ya tiene más de 3; no podrá añadir otro número mientras esté en el límite o por encima de él.
 
 El número se compara literalmente después de quitar espacios en los extremos; no se valida contra registros oficiales. **Esta versión no verifica la titularidad**: cualquier usuario registrado puede consultar o suscribirse a cualquier número y ver el nombre y dirección. No debe utilizarse con datos personales reales ni exponerse públicamente sin implementar verificación de identidad, controles de acceso, protección contra abuso y una política de privacidad.
 
 ## API JSON
 
-Las rutas protegidas requieren la cookie de sesión obtenida en el ingreso. Las solicitudes POST usan `Content-Type: application/json`.
+Las rutas protegidas requieren la cookie de sesión obtenida en el ingreso; el registro de documentos es público. Las solicitudes POST usan `Content-Type: application/json`.
 
 | Método y ruta | Cuerpo / consulta | Resultado |
 |---|---|---|
@@ -36,14 +38,14 @@ Las rutas protegidas requieren la cookie de sesión obtenida en el ingreso. Las 
 | POST `/api/ingreso` | `{"usuario":"ana","clave":"claveSegura"}` | Inicia sesión |
 | POST `/api/salir` | `{}` | Cierra sesión |
 | GET `/api/sesion` | — | Usuario de la sesión |
-| POST `/api/documentos` | `{"numero":"00123","tipo":"cédula","nombre_titular":"Ana","direccion":"Oficina central"}` | Registra documento |
+| POST `/api/documentos` | `{"numero":"00123","tipo":"cédula","nombre_titular":"Ana","direccion":"Oficina central","telefono_contacto":"123456789"}` | Registra documento sin necesidad de sesión; teléfono opcional |
 | GET `/api/documentos?numero=00123` | — | Lista de coincidencias |
-| POST `/api/suscripciones` | `{"numero":"00123"}` | Suscribe al usuario |
+| POST `/api/suscripciones` | `{"numero":"00123"}` | Suscribe al usuario; devuelve `409` si supera el límite de 3 números |
 | GET `/api/notificaciones` | — | Notificaciones del usuario |
 
 ## Diseño y datos
 
-El dominio define modelos, puertos y servicios; los adaptadores HTTP y SQLite implementan las entradas y salidas. `DocumentFactory.Create` crea y valida los objetos de documento. Los proxies se encuentran en `src/domain/services/proxies`: `DocumentRegistrationProxy` valida y audita los rechazos antes de delegar al servicio de registro; `DocumentSearchProxy` valida y normaliza el número antes de delegar al servicio de búsqueda. El repositorio registra las operaciones exitosas en `logs` con usuario, número, documento y fecha. El registro, su log y las notificaciones se guardan en la misma transacción. El sujeto notifica a los observadores persistidos por número, de manera que las suscripciones sobreviven a reinicios. La conexión principal se inicializa mediante singleton.
+El dominio define modelos, puertos y servicios; los adaptadores HTTP y SQLite implementan las entradas y salidas. `DocumentFactory.Create` crea y valida los objetos de documento. Los proxies se encuentran en `src/domain/services/proxies`: `DocumentRegistrationProxy` valida y audita los rechazos antes de delegar al servicio de registro; `DocumentSearchProxy` valida y normaliza el número antes de delegar al servicio de búsqueda. El repositorio registra las operaciones exitosas en `logs` con número, documento, fecha y usuario cuando existe una sesión; los reportes anónimos no tienen usuario asociado. Las bases existentes se actualizan automáticamente al iniciar, conservando sus registros. El registro, su log y las notificaciones se guardan en la misma transacción. El sujeto notifica a los observadores persistidos por número, de manera que las suscripciones sobreviven a reinicios. La conexión principal se inicializa mediante singleton.
 
 Los puertos se agrupan por usuario, sesión, documento, suscripción y notificación. Los contratos de casos de uso, como `IDocumentRegistration`, son distintos de los contratos de persistencia; SQLite implementa estos últimos. Los modelos del dominio, incluida la sesión, se encuentran en `src/domain/models`.
 

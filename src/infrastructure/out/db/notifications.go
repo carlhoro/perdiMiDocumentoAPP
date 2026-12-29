@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"perdimidocumento/src/domain/models"
+	"perdimidocumento/src/domain/ports"
 	"perdimidocumento/src/infrastructure/out/db/internal/dbo"
 	"perdimidocumento/src/infrastructure/out/db/internal/mapper"
 )
@@ -49,14 +50,30 @@ func (subject) notify(ctx context.Context, tx *sql.Tx, doc dbo.DocumentDBO, now 
 	return nil
 }
 
-func (r *SQLiteRepository) Subscribe(ctx context.Context, userID int64, number string) error {
+func (r *SQLiteRepository) Subscribe(ctx context.Context, userID int64, number string, limit int) error {
 	tx, err := r.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err = tx.ExecContext(ctx, `INSERT INTO subscriptions(user_id,number) VALUES(?,?) ON CONFLICT(user_id,number) DO NOTHING`, userID, number); err != nil {
+	result, err := tx.ExecContext(ctx, `INSERT INTO subscriptions(user_id,number)
+		SELECT ?,? WHERE (SELECT COUNT(*) FROM subscriptions WHERE user_id=?) < ?
+		ON CONFLICT(user_id,number) DO NOTHING`, userID, number, userID, limit)
+	if err != nil {
 		return err
+	}
+	inserted, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if inserted == 0 {
+		var exists bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM subscriptions WHERE user_id=? AND number=?)`, userID, number).Scan(&exists); err != nil {
+			return err
+		}
+		if !exists {
+			return ports.ErrSubscriptionLimit
+		}
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO notifications(user_id,document_id,created_at)
 		SELECT ?,id,? FROM documents WHERE number=? ON CONFLICT(user_id,document_id) DO NOTHING`, userID, time.Now().UTC().Unix(), number)
@@ -67,7 +84,7 @@ func (r *SQLiteRepository) Subscribe(ctx context.Context, userID int64, number s
 }
 
 func (r *SQLiteRepository) FindNotificationsByUser(ctx context.Context, userID int64) ([]models.Notification, error) {
-	rows, err := r.DB.QueryContext(ctx, `SELECT n.id,n.created_at,d.id,d.number,d.type,d.owner_name,d.address,d.created_at
+	rows, err := r.DB.QueryContext(ctx, `SELECT n.id,n.created_at,d.id,d.number,d.type,d.owner_name,d.address,d.contact_phone,d.created_at
 		FROM notifications n JOIN documents d ON d.id=n.document_id WHERE n.user_id=? ORDER BY n.id DESC`, userID)
 	if err != nil {
 		return nil, err
@@ -76,7 +93,7 @@ func (r *SQLiteRepository) FindNotificationsByUser(ctx context.Context, userID i
 	notifications := []models.Notification{}
 	for rows.Next() {
 		var n dbo.NotificationDBO
-		if err := rows.Scan(&n.ID, &n.CreatedAt, &n.Document.ID, &n.Document.Number, &n.Document.Type, &n.Document.OwnerName, &n.Document.Address, &n.Document.CreatedAt); err != nil {
+		if err := rows.Scan(&n.ID, &n.CreatedAt, &n.Document.ID, &n.Document.Number, &n.Document.Type, &n.Document.OwnerName, &n.Document.Address, &n.Document.ContactPhone, &n.Document.CreatedAt); err != nil {
 			return nil, err
 		}
 		notifications = append(notifications, mapper.NotificationToDomain(n))

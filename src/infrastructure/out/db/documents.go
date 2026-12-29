@@ -19,7 +19,7 @@ func (r *SQLiteRepository) RegisterDocument(ctx context.Context, doc models.Docu
 	defer tx.Rollback()
 	now := time.Now().UTC().Unix()
 	record.CreatedAt = now
-	result, err := tx.ExecContext(ctx, `INSERT INTO documents(number,type,owner_name,address,reported_by,created_at) VALUES(?,?,?,?,?,?)`, record.Number, record.Type, record.OwnerName, record.Address, record.ReportedBy, record.CreatedAt)
+	result, err := tx.ExecContext(ctx, `INSERT INTO documents(number,type,owner_name,address,contact_phone,reported_by,created_at) VALUES(?,?,?,?,?,NULLIF(?,0),?)`, record.Number, record.Type, record.OwnerName, record.Address, record.ContactPhone, record.ReportedBy, record.CreatedAt)
 	if err != nil {
 		return models.Document{}, err
 	}
@@ -27,7 +27,7 @@ func (r *SQLiteRepository) RegisterDocument(ctx context.Context, doc models.Docu
 	if err != nil {
 		return models.Document{}, err
 	}
-	if _, err = tx.ExecContext(ctx, `INSERT INTO logs(user_id,document_number,document_id,operation,created_at) VALUES(?,?,?,?,?)`, record.ReportedBy, record.Number, record.ID, "registro", now); err != nil {
+	if _, err = tx.ExecContext(ctx, `INSERT INTO logs(user_id,document_number,document_id,operation,created_at) VALUES(NULLIF(?,0),?,?,?,?)`, record.ReportedBy, record.Number, record.ID, "registro", now); err != nil {
 		return models.Document{}, err
 	}
 	if err = (subject{}).notify(ctx, tx, record, now); err != nil {
@@ -41,14 +41,14 @@ func (r *SQLiteRepository) RegisterDocument(ctx context.Context, doc models.Docu
 
 func scanDocument(rows *sql.Rows) (dbo.DocumentDBO, error) {
 	var d dbo.DocumentDBO
-	if err := rows.Scan(&d.ID, &d.Number, &d.Type, &d.OwnerName, &d.Address, &d.CreatedAt); err != nil {
+	if err := rows.Scan(&d.ID, &d.Number, &d.Type, &d.OwnerName, &d.Address, &d.ContactPhone, &d.CreatedAt); err != nil {
 		return dbo.DocumentDBO{}, err
 	}
 	return d, nil
 }
 
 func (r *SQLiteRepository) SearchDocuments(ctx context.Context, number string) ([]models.Document, error) {
-	rows, err := r.DB.QueryContext(ctx, `SELECT id,number,type,owner_name,address,created_at FROM documents WHERE number=? ORDER BY id DESC`, number)
+	rows, err := r.DB.QueryContext(ctx, `SELECT id,number,type,owner_name,address,contact_phone,created_at FROM documents WHERE number=? ORDER BY id DESC`, number)
 	if err != nil {
 		return nil, err
 	}

@@ -12,8 +12,8 @@ type DocumentRegistrationService struct {
 	Factory    models.DocumentFactory
 }
 
-func (s DocumentRegistrationService) Register(ctx context.Context, userID int64, number, documentType, ownerName, address string) (models.Document, error) {
-	doc, err := s.Factory.Create(number, documentType, ownerName, address, userID)
+func (s DocumentRegistrationService) Register(ctx context.Context, userID int64, number, documentType, ownerName, address, contactPhone string) (models.Document, error) {
+	doc, err := s.Factory.Create(number, documentType, ownerName, address, userID, contactPhone)
 	if err != nil {
 		return models.Document{}, err
 	}

@@ -22,6 +22,14 @@
   <h1>Perdí mi documento</h1>
   <p>Reporta un documento encontrado o busca por su número de identificación.</p>
   <p id="message" role="status" aria-live="polite"></p>
+  <section><h2>Registrar documento encontrado</h2><p>No necesitas iniciar sesión para reportar un documento.</p><form id="document">
+    <label>Número de identificación<input name="numero" required maxlength="200"></label>
+    <label>Tipo de documento<input name="tipo" required maxlength="200" placeholder="Ej. cédula"></label>
+    <label>Nombre del titular<input name="nombre_titular" required maxlength="200"></label>
+    <label>Dirección donde se encuentra<input name="direccion" required maxlength="200"></label>
+    <label>Teléfono de contacto en el lugar (opcional; con autorización de su titular)<input name="telefono_contacto" type="tel" maxlength="200"></label>
+    <button>Registrar</button>
+  </form></section>
   <div id="auth" class="grid">
     <section><h2>Crear cuenta</h2><form id="register">
       <label>Usuario<input name="usuario" required maxlength="100" autocomplete="username"></label>
@@ -37,18 +45,11 @@
   <div id="app" hidden>
     <p>Sesión: <strong id="username"></strong> <button class="secondary" id="logout">Salir</button></p>
     <div class="grid">
-      <section><h2>Registrar documento encontrado</h2><form id="document">
-        <label>Número de identificación<input name="numero" required maxlength="200"></label>
-        <label>Tipo de documento<input name="tipo" required maxlength="200" placeholder="Ej. cédula"></label>
-        <label>Nombre del titular<input name="nombre_titular" required maxlength="200"></label>
-        <label>Dirección donde se encuentra<input name="direccion" required maxlength="200"></label>
-        <button>Registrar</button>
-      </form></section>
       <section><h2>Buscar documento</h2><form id="search">
         <label>Número de identificación<input name="numero" required maxlength="200"></label>
         <button>Buscar</button>
       </form><ul id="results"></ul></section>
-      <section><h2>Recibir notificaciones</h2><p>Suscríbete con el número de tu documento.</p><form id="subscribe">
+      <section><h2>Recibir notificaciones</h2><p>Suscríbete a un máximo de 3 números de documento.</p><form id="subscribe">
         <label>Número de identificación<input name="numero" required maxlength="200"></label>
         <button>Suscribirse</button>
       </form><h3>Notificaciones</h3><button class="secondary" id="refresh">Actualizar</button><ul id="notifications"></ul></section>
@@ -70,7 +71,7 @@
     if (!docs.length) { const li = document.createElement("li"); li.textContent = "Sin resultados"; target.append(li); return; }
     for (const doc of docs) {
       const li = document.createElement("li");
-      li.textContent = `${doc.tipo} · ${doc.numero} · ${doc.nombre_titular} · Dirección: ${doc.direccion} · ${new Date(doc.fecha).toLocaleString()}`;
+      li.textContent = `${doc.tipo} · ${doc.numero} · ${doc.nombre_titular} · Dirección: ${doc.direccion}${doc.telefono_contacto ? ` · Teléfono de contacto: ${doc.telefono_contacto}` : ""} · ${new Date(doc.fecha).toLocaleString()}`;
       target.append(li);
     }
   }
@@ -93,7 +94,7 @@
   const post = (path, data) => api(path, { method: "POST", body: JSON.stringify(data) });
   form("register", async data => { await post("/api/registro", data); $("register").reset(); showMessage("Cuenta creada. Inicia sesión."); });
   form("login", async data => { const result = await post("/api/ingreso", data); $("login").reset(); signedIn(result.usuario); });
-  form("document", async data => { await post("/api/documentos", data); $("document").reset(); showMessage("Documento registrado."); await refresh(); });
+  form("document", async data => { await post("/api/documentos", data); $("document").reset(); showMessage("Documento registrado."); if (!$("app").hidden) await refresh(); });
   form("search", async data => showDocuments($("results"), await api("/api/documentos?numero=" + encodeURIComponent(data.numero))));
   form("subscribe", async data => { await post("/api/suscripciones", data); showMessage("Suscripción activa."); await refresh(); });
   $("refresh").addEventListener("click", refresh);

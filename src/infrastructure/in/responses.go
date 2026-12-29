@@ -7,18 +7,19 @@ import (
 )
 
 type documentResponse struct {
-	ID        int64     `json:"id"`
-	Number    string    `json:"numero"`
-	Type      string    `json:"tipo"`
-	OwnerName string    `json:"nombre_titular"`
-	Address   string    `json:"direccion"`
-	CreatedAt time.Time `json:"fecha"`
+	ID           int64     `json:"id"`
+	Number       string    `json:"numero"`
+	Type         string    `json:"tipo"`
+	OwnerName    string    `json:"nombre_titular"`
+	Address      string    `json:"direccion"`
+	ContactPhone string    `json:"telefono_contacto,omitempty"`
+	CreatedAt    time.Time `json:"fecha"`
 }
 
 func documentToResponse(doc models.Document) documentResponse {
 	return documentResponse{
 		ID: doc.ID, Number: doc.Number, Type: doc.Type, OwnerName: doc.OwnerName,
-		Address: doc.Address, CreatedAt: doc.CreatedAt,
+		Address: doc.Address, ContactPhone: doc.ContactPhone, CreatedAt: doc.CreatedAt,
 	}
 }
 

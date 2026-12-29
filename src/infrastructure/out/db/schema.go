@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 CREATE TABLE IF NOT EXISTS documents (
  id INTEGER PRIMARY KEY, number TEXT NOT NULL, type TEXT NOT NULL, owner_name TEXT NOT NULL,
- address TEXT NOT NULL, reported_by INTEGER NOT NULL REFERENCES users(id), created_at INTEGER NOT NULL
+ address TEXT NOT NULL, contact_phone TEXT NOT NULL DEFAULT '', reported_by INTEGER REFERENCES users(id), created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS documents_number ON documents(number);
 CREATE TABLE IF NOT EXISTS subscriptions (
@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS notifications (
  UNIQUE(user_id, document_id)
 );
 CREATE TABLE IF NOT EXISTS logs (
- id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), document_number TEXT NOT NULL,
+ id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id), document_number TEXT NOT NULL,
  document_id INTEGER REFERENCES documents(id), operation TEXT NOT NULL, created_at INTEGER NOT NULL
 );
 `

@@ -19,7 +19,7 @@ type IDocumentSearchRepository interface {
 }
 
 type IDocumentRegistration interface {
-	Register(context.Context, int64, string, string, string, string) (models.Document, error)
+	Register(context.Context, int64, string, string, string, string, string) (models.Document, error)
 }
 
 type IDocumentSearcher interface {

@@ -15,8 +15,8 @@ type DocumentRegistrationProxy struct {
 	Factory models.DocumentFactory
 }
 
-func (p DocumentRegistrationProxy) Register(ctx context.Context, userID int64, number, documentType, ownerName, address string) (models.Document, error) {
-	doc, err := p.Factory.Create(number, documentType, ownerName, address, userID)
+func (p DocumentRegistrationProxy) Register(ctx context.Context, userID int64, number, documentType, ownerName, address, contactPhone string) (models.Document, error) {
+	doc, err := p.Factory.Create(number, documentType, ownerName, address, userID, contactPhone)
 	if err != nil {
 		// Limit untrusted input stored in the audit log.
 		logNumber := []rune(strings.TrimSpace(number))
@@ -28,5 +28,5 @@ func (p DocumentRegistrationProxy) Register(ctx context.Context, userID int64, n
 		}
 		return models.Document{}, err
 	}
-	return p.Subject.Register(ctx, doc.ReportedBy, doc.Number, doc.Type, doc.OwnerName, doc.Address)
+	return p.Subject.Register(ctx, doc.ReportedBy, doc.Number, doc.Type, doc.OwnerName, doc.Address, doc.ContactPhone)
 }
