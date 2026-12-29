@@ -22,7 +22,7 @@ type repositoryStub struct {
 	registerDocumentFn    func(context.Context, models.Document) (models.Document, error)
 	logRejectedDocumentFn func(context.Context, int64, string) error
 	searchDocumentsFn     func(context.Context, string) ([]models.Document, error)
-	subscribeFn           func(context.Context, int64, string) error
+	subscribeFn           func(context.Context, int64, string, int) error
 	notificationsFn       func(context.Context, int64) ([]models.Notification, error)
 }
 
@@ -82,9 +82,9 @@ func (r repositoryStub) SearchDocuments(ctx context.Context, number string) ([]m
 	return nil, nil
 }
 
-func (r repositoryStub) Subscribe(ctx context.Context, userID int64, number string) error {
+func (r repositoryStub) Subscribe(ctx context.Context, userID int64, number string, limit int) error {
 	if r.subscribeFn != nil {
-		return r.subscribeFn(ctx, userID, number)
+		return r.subscribeFn(ctx, userID, number, limit)
 	}
 	return nil
 }
@@ -120,10 +120,10 @@ type tokenProviderStub struct {
 	hashFn func(string) string
 }
 
-type documentRegistrationStub func(context.Context, int64, string, string, string, string) (models.Document, error)
+type documentRegistrationStub func(context.Context, int64, string, string, string, string, string) (models.Document, error)
 
-func (s documentRegistrationStub) Register(ctx context.Context, userID int64, number, documentType, ownerName, address string) (models.Document, error) {
-	return s(ctx, userID, number, documentType, ownerName, address)
+func (s documentRegistrationStub) Register(ctx context.Context, userID int64, number, documentType, ownerName, address, phone string) (models.Document, error) {
+	return s(ctx, userID, number, documentType, ownerName, address, phone)
 }
 
 type documentSearcherStub func(context.Context, string) ([]models.Document, error)
@@ -323,13 +323,13 @@ func TestDocumentRegistrationProxyRegisterSuccessAndAuditOnReject(t *testing.T) 
 		captured := models.Document{}
 		proxy := proxies.DocumentRegistrationProxy{
 			Factory: models.DocumentFactory{},
-			Subject: documentRegistrationStub(func(_ context.Context, userID int64, number, documentType, ownerName, address string) (models.Document, error) {
+			Subject: documentRegistrationStub(func(_ context.Context, userID int64, number, documentType, ownerName, address, phone string) (models.Document, error) {
 				captured = models.Document{Number: number, Type: documentType, OwnerName: ownerName, Address: address, ReportedBy: userID}
 				return models.Document{ID: 88}, nil
 			}),
 		}
 
-		doc, err := proxy.Register(context.Background(), 9, " 001 ", " Cédula ", " Ana ", " Oficina ")
+		doc, err := proxy.Register(context.Background(), 9, " 001 ", " Cédula ", " Ana ", " Oficina ", "")
 		if err != nil {
 			t.Fatalf("registro inesperado: %v", err)
 		}
@@ -346,7 +346,7 @@ func TestDocumentRegistrationProxyRegisterSuccessAndAuditOnReject(t *testing.T) 
 		loggedNumber := ""
 		proxy := proxies.DocumentRegistrationProxy{
 			Factory: models.DocumentFactory{},
-			Subject: documentRegistrationStub(func(context.Context, int64, string, string, string, string) (models.Document, error) {
+			Subject: documentRegistrationStub(func(context.Context, int64, string, string, string, string, string) (models.Document, error) {
 				t.Fatal("no se debe delegar un documento inválido")
 				return models.Document{}, nil
 			}),
@@ -358,7 +358,7 @@ func TestDocumentRegistrationProxyRegisterSuccessAndAuditOnReject(t *testing.T) 
 		}
 
 		number := "   " + strings.Repeat("9", 205) + "  "
-		_, err := proxy.Register(context.Background(), 23, number, "", "Ana", "Oficina")
+		_, err := proxy.Register(context.Background(), 23, number, "", "Ana", "Oficina", "")
 		if !errors.Is(err, models.ErrInvalidDocument) {
 			t.Fatalf("se esperaba error de validación: %v", err)
 		}
@@ -374,11 +374,11 @@ func TestDocumentRegistrationProxyRegisterSuccessAndAuditOnReject(t *testing.T) 
 		expected := errors.New("error de registro")
 		proxy := proxies.DocumentRegistrationProxy{
 			Factory: models.DocumentFactory{},
-			Subject: documentRegistrationStub(func(context.Context, int64, string, string, string, string) (models.Document, error) {
+			Subject: documentRegistrationStub(func(context.Context, int64, string, string, string, string, string) (models.Document, error) {
 				return models.Document{}, expected
 			}),
 		}
-		_, err := proxy.Register(context.Background(), 1, "123", "id", "Ana", "Oficina")
+		_, err := proxy.Register(context.Background(), 1, "123", "id", "Ana", "Oficina", "")
 		if !errors.Is(err, expected) {
 			t.Fatalf("error esperado del servicio real: %v", err)
 		}
@@ -396,7 +396,7 @@ func TestDocumentRegistrationService(t *testing.T) {
 			return doc, nil
 		}},
 	}
-	doc, err := service.Register(context.Background(), 9, " 001 ", "id", "Ana", "Oficina")
+	doc, err := service.Register(context.Background(), 9, " 001 ", "id", "Ana", "Oficina", "")
 	if err != nil || doc.ID != 88 {
 		t.Fatalf("registro inesperado: %+v, error: %v", doc, err)
 	}
@@ -449,6 +449,7 @@ func TestReaderServicesDelegateToRepository(t *testing.T) {
 	calledSearch := ""
 	calledSubscribeUser := int64(0)
 	calledSubscribeNumber := ""
+	calledSubscribeLimit := 0
 	calledNotificationsUser := int64(0)
 
 	repo := repositoryStub{
@@ -456,9 +457,10 @@ func TestReaderServicesDelegateToRepository(t *testing.T) {
 			calledSearch = number
 			return docs, nil
 		},
-		subscribeFn: func(_ context.Context, userID int64, number string) error {
+		subscribeFn: func(_ context.Context, userID int64, number string, limit int) error {
 			calledSubscribeUser = userID
 			calledSubscribeNumber = number
+			calledSubscribeLimit = limit
 			return nil
 		},
 		notificationsFn: func(_ context.Context, userID int64) ([]models.Notification, error) {
@@ -477,8 +479,8 @@ func TestReaderServicesDelegateToRepository(t *testing.T) {
 	if err := subscriptions.Subscribe(ctx, 55, "001"); err != nil {
 		t.Fatalf("suscripción inesperada: %v", err)
 	}
-	if calledSubscribeUser != 55 || calledSubscribeNumber != "001" {
-		t.Fatalf("suscripción delegada inesperada: user=%d number=%q", calledSubscribeUser, calledSubscribeNumber)
+	if calledSubscribeUser != 55 || calledSubscribeNumber != "001" || calledSubscribeLimit != 3 {
+		t.Fatalf("suscripción delegada inesperada: user=%d number=%q limit=%d", calledSubscribeUser, calledSubscribeNumber, calledSubscribeLimit)
 	}
 
 	notificationService := services.NotificationService{Repository: repo}

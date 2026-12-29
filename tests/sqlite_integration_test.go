@@ -1,4 +1,4 @@
-﻿package tests
+package tests
 
 import (
 	"context"
@@ -73,11 +73,11 @@ func TestSQLiteRepositorySearchDocumentsReturnsLatestFirst(t *testing.T) {
 	}
 
 	factory := models.DocumentFactory{}
-	doc1, err := factory.Create("001", "CÃ©dula", "Ana", "Oficina centro", user.ID)
+	doc1, err := factory.Create("001", "CÃ©dula", "Ana", "Oficina centro", user.ID, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	doc2, err := factory.Create("001", "CÃ©dula", "Ana", "Oficina norte", user.ID)
+	doc2, err := factory.Create("001", "CÃ©dula", "Ana", "Oficina norte", user.ID, "")
 	if err != nil {
 		t.Fatal(err)
 	}
